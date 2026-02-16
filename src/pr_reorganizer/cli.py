@@ -14,6 +14,7 @@ from .github_client import GitHubClient
 from .analyzer.codebase import CodebaseAnalyzer
 from .ai_service import AIService
 from .models import ReorganizationPlan
+from .story_teller import StoryTeller
 
 console = Console()
 
@@ -67,6 +68,60 @@ def analyze(pr_number: int, repo: str, output: str, force_refresh: bool):
         
         # Display results
         _display_plan(plan, output)
+        
+    except subprocess.CalledProcessError as e:
+        console.print(f"[red]Error running gh CLI: {e}[/red]")
+        console.print("Make sure you have gh CLI installed and authenticated")
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        import traceback
+        traceback.print_exc()
+
+
+@main.command()
+@click.argument("pr_number", type=int)
+@click.option("--repo", type=click.Path(exists=True), default=None,
+              help="Path to repository (default: current directory)")
+@click.option("--force-refresh", is_flag=True, help="Force refresh codebase cache")
+def story(pr_number: int, repo: str, force_refresh: bool):
+    """Interactive story mode - step through PR changes."""
+    config = Config.load()
+    
+    if not config.anthropic_api_key:
+        console.print("[red]Error: ANTHROPIC_API_KEY not set[/red]")
+        console.print("Set it with: export ANTHROPIC_API_KEY=your-key")
+        return
+    
+    repo_path = Path(repo) if repo else Path.cwd()
+    
+    try:
+        with console.status("[bold blue]Fetching PR information..."):
+            gh_client = GitHubClient(repo_path)
+            pr_info = gh_client.get_pr(pr_number)
+            pr_diff = gh_client.get_diff(pr_number)
+            repo_name = gh_client.get_repo_name()
+        
+        console.print(f"[green]✓[/green] Loaded PR #{pr_number}: {pr_info.title}")
+        
+        with console.status("[bold blue]Analyzing codebase..."):
+            analyzer = CodebaseAnalyzer(repo_path, config.cache_dir)
+            codebase_context = analyzer.analyze(repo_name, force=force_refresh)
+        
+        console.print(f"[green]✓[/green] Codebase analysis complete")
+        
+        with console.status("[bold blue]Generating story with AI..."):
+            ai_service = AIService(config)
+            steps = ai_service.generate_story_steps(pr_info, pr_diff, codebase_context)
+        
+        if not steps:
+            console.print("[red]Error: Failed to generate story steps[/red]")
+            return
+        
+        console.print(f"[green]✓[/green] Story generated ({len(steps)} steps)\n")
+        
+        # Launch interactive story
+        story_teller = StoryTeller(steps, pr_number, pr_info.title)
+        story_teller.run()
         
     except subprocess.CalledProcessError as e:
         console.print(f"[red]Error running gh CLI: {e}[/red]")

@@ -42,12 +42,37 @@ pip install -e .
 
 ## Usage
 
-### Analyze a PR
+### Interactive Story Mode (Recommended)
+
+Step through PR changes interactively with expository explanations:
 
 ```bash
 # Navigate to a git repository
 cd ~/projects/my-repo
 
+# Launch interactive story for PR #123
+pr-reorganizer story 123
+
+# Force refresh the codebase cache
+pr-reorganizer story 123 --force-refresh
+
+# Specify a different repo path
+pr-reorganizer story 123 --repo /path/to/repo
+```
+
+**Story Mode Features:**
+- Step-by-step walkthrough of logical changes
+- Expository narrative ("First, the author changed X because...")
+- Full code context (functions/classes)
+- Interactive navigation (Enter/n/p/q)
+- Filters out noise commits automatically
+- Groups related changes together
+
+### Analyze a PR
+
+Get a summary report without interactive mode:
+
+```bash
 # Analyze PR #123
 pr-reorganizer analyze 123
 
