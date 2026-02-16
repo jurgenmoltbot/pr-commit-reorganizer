@@ -10,7 +10,7 @@ class Config(BaseModel):
     
     cache_dir: Path = Path.home() / ".pr-commit-reorganizer" / "cache"
     anthropic_api_key: str = ""
-    model: str = "claude-sonnet-4"
+    model: str = "claude-sonnet-4-20250514"
     
     def __init__(self, **data):
         super().__init__(**data)
