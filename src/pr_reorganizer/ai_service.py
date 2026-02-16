@@ -6,6 +6,7 @@ import json
 
 from .models import PRInfo, CodebaseContext, ReorganizationPlan, CommitSuggestion, Commit
 from .config import Config
+from .story_teller import StoryStep
 
 
 class AIService:
@@ -181,3 +182,86 @@ Be specific about which files belong in which commits. Use conventional commits 
                 "implementation_narrative": response_text,
                 "suggested_commits": []
             }
+    
+    def generate_story_steps(
+        self, 
+        pr_info: PRInfo, 
+        pr_diff: str,
+        codebase_context: CodebaseContext
+    ) -> List[StoryStep]:
+        """Generate story steps for interactive exploration."""
+        
+        context_summary = self._build_context_summary(codebase_context)
+        pr_summary = self._build_pr_summary(pr_info, pr_diff)
+        
+        prompt = f"""You are an expert code reviewer helping someone understand a Pull Request step-by-step.
+
+{context_summary}
+
+{pr_summary}
+
+Your task is to break down this PR into a logical story that helps someone understand:
+1. WHAT the PR is trying to accomplish
+2. WHY each change was made
+3. HOW the changes fit together
+
+Create story steps that:
+- Group related changes together logically
+- Skip noise commits (typos, debug statements, minor formatting)
+- Show entire functions/classes when possible (up to ~200 lines per step)
+- Explain in an expository, narrative style ("First, the author changed X because...")
+- Progress from foundation to implementation
+
+For each step, extract relevant code context (the full function/class being modified) from the diff.
+
+Output as JSON in this format:
+
+```json
+{{
+  "steps": [
+    {{
+      "order": 1,
+      "title": "Short descriptive title",
+      "narrative": "First, the PR author [action] because [reason]. This change...",
+      "explanation": "Why this matters for the overall goal",
+      "files": ["file1.py", "file2.js"],
+      "diff": "The actual unified diff for these changes",
+      "context": "Full function/class code showing the context (if available, up to 200 lines)"
+    }}
+  ]
+}}
+```
+
+Make the narrative conversational and expository, like you're explaining it to a colleague.
+"""
+        
+        response = self.client.messages.create(
+            model=self.config.model,
+            max_tokens=8192,
+            messages=[
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ]
+        )
+        
+        response_text = response.content[0].text
+        data = self._parse_response(response_text)
+        
+        if "steps" not in data:
+            return []
+        
+        steps = []
+        for step_data in data["steps"]:
+            steps.append(StoryStep(
+                order=step_data["order"],
+                title=step_data["title"],
+                narrative=step_data["narrative"],
+                explanation=step_data.get("explanation", ""),
+                diff=step_data.get("diff", ""),
+                context=step_data.get("context", ""),
+                files=step_data.get("files", [])
+            ))
+        
+        return steps
